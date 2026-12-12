@@ -1,4 +1,4 @@
-// Booking form — Web3Forms
+// Homepage booking form
 const bookingForm  = document.getElementById('booking-form');
 const confirmation = document.getElementById('confirmation');
 

@@ -1,16 +1,67 @@
+const RATE_LIMIT = new Map();
+const MAX_PER_HOUR = 5;
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function isValidPhone(phone) {
+  return /^[\d\s\-\(\)\+\.]{7,20}$/.test(phone);
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  // Rate limiting by IP
+  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || 'unknown';
+  const now = Date.now();
+  const windowStart = now - 60 * 60 * 1000;
+  const hits = (RATE_LIMIT.get(ip) || []).filter(t => t > windowStart);
+  if (hits.length >= MAX_PER_HOUR) {
+    return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+  }
+  hits.push(now);
+  RATE_LIMIT.set(ip, hits);
+
   const { service, price, date, time, name, phone, email, location, notes } = req.body;
 
+  // Server-side validation
   if (!service || !date || !time || !name || !phone || !email) {
     return res.status(400).json({ error: 'Missing required fields' });
   }
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'Invalid email address' });
+  }
+  if (!isValidPhone(phone)) {
+    return res.status(400).json({ error: 'Invalid phone number' });
+  }
 
-  const d = new Date(date + 'T12:00:00');
-  const dateFormatted = d.toLocaleDateString('en-US', {
+  // Sanitize all user input before embedding in HTML
+  const s = {
+    service:  escapeHtml(service).slice(0, 200),
+    price:    escapeHtml(price || '').slice(0, 50),
+    date:     escapeHtml(date).slice(0, 20),
+    time:     escapeHtml(time).slice(0, 20),
+    name:     escapeHtml(name).slice(0, 100),
+    phone:    escapeHtml(phone).slice(0, 30),
+    email:    escapeHtml(email).slice(0, 200),
+    location: escapeHtml(location || '').slice(0, 300),
+    notes:    escapeHtml(notes || '').slice(0, 1000),
+  };
+
+  const d = new Date(s.date + 'T12:00:00');
+  const dateFormatted = isNaN(d) ? s.date : d.toLocaleDateString('en-US', {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
   });
 
@@ -21,18 +72,18 @@ export default async function handler(req, res) {
       </div>
       <div style="background:#f9f9f9;padding:1.5rem;border-radius:0 0 12px 12px;border:1px solid #eee;">
         <table style="width:100%;border-collapse:collapse;">
-          <tr><td style="padding:0.6rem;color:#666;width:140px;">Service</td><td style="padding:0.6rem;font-weight:700;">${service}</td></tr>
-          <tr style="background:#fff;"><td style="padding:0.6rem;color:#666;">Price</td><td style="padding:0.6rem;font-weight:700;color:#d7263d;">${price}</td></tr>
+          <tr><td style="padding:0.6rem;color:#666;width:140px;">Service</td><td style="padding:0.6rem;font-weight:700;">${s.service}</td></tr>
+          <tr style="background:#fff;"><td style="padding:0.6rem;color:#666;">Price</td><td style="padding:0.6rem;font-weight:700;color:#d7263d;">${s.price}</td></tr>
           <tr><td style="padding:0.6rem;color:#666;">Date</td><td style="padding:0.6rem;font-weight:700;">${dateFormatted}</td></tr>
-          <tr style="background:#fff;"><td style="padding:0.6rem;color:#666;">Time</td><td style="padding:0.6rem;font-weight:700;">${time}</td></tr>
-          <tr><td style="padding:0.6rem;color:#666;">Location</td><td style="padding:0.6rem;">${location || 'Not specified'}</td></tr>
-          <tr style="background:#fff;"><td style="padding:0.6rem;color:#666;">Name</td><td style="padding:0.6rem;">${name}</td></tr>
-          <tr><td style="padding:0.6rem;color:#666;">Phone</td><td style="padding:0.6rem;"><a href="tel:${phone}">${phone}</a></td></tr>
-          <tr style="background:#fff;"><td style="padding:0.6rem;color:#666;">Email</td><td style="padding:0.6rem;"><a href="mailto:${email}">${email}</a></td></tr>
-          ${notes ? `<tr><td style="padding:0.6rem;color:#666;vertical-align:top;">Notes</td><td style="padding:0.6rem;">${notes}</td></tr>` : ''}
+          <tr style="background:#fff;"><td style="padding:0.6rem;color:#666;">Time</td><td style="padding:0.6rem;font-weight:700;">${s.time}</td></tr>
+          <tr><td style="padding:0.6rem;color:#666;">Location</td><td style="padding:0.6rem;">${s.location || 'Not specified'}</td></tr>
+          <tr style="background:#fff;"><td style="padding:0.6rem;color:#666;">Name</td><td style="padding:0.6rem;">${s.name}</td></tr>
+          <tr><td style="padding:0.6rem;color:#666;">Phone</td><td style="padding:0.6rem;">${s.phone}</td></tr>
+          <tr style="background:#fff;"><td style="padding:0.6rem;color:#666;">Email</td><td style="padding:0.6rem;">${s.email}</td></tr>
+          ${s.notes ? `<tr><td style="padding:0.6rem;color:#666;vertical-align:top;">Notes</td><td style="padding:0.6rem;">${s.notes}</td></tr>` : ''}
         </table>
         <div style="margin-top:1.5rem;padding:1rem;background:#fff3cd;border-radius:8px;border-left:4px solid #f2c14e;">
-          <strong>Reply or call ${phone} to confirm.</strong>
+          <strong>Reply or call ${s.phone} to confirm.</strong>
         </div>
       </div>
     </div>
@@ -45,11 +96,11 @@ export default async function handler(req, res) {
         <p style="color:#aaa;margin:0.5rem 0 0;">Booking Request Received!</p>
       </div>
       <div style="background:#f9f9f9;padding:1.5rem;border-radius:0 0 12px 12px;border:1px solid #eee;">
-        <p>Hey <strong>${name}</strong>, we got your request!</p>
+        <p>Hey <strong>${s.name}</strong>, we got your request!</p>
         <table style="width:100%;border-collapse:collapse;">
-          <tr><td style="padding:0.6rem;color:#666;width:120px;">Service</td><td style="padding:0.6rem;font-weight:700;">${service}</td></tr>
+          <tr><td style="padding:0.6rem;color:#666;width:120px;">Service</td><td style="padding:0.6rem;font-weight:700;">${s.service}</td></tr>
           <tr style="background:#fff;"><td style="padding:0.6rem;color:#666;">Date</td><td style="padding:0.6rem;">${dateFormatted}</td></tr>
-          <tr><td style="padding:0.6rem;color:#666;">Time</td><td style="padding:0.6rem;">${time}</td></tr>
+          <tr><td style="padding:0.6rem;color:#666;">Time</td><td style="padding:0.6rem;">${s.time}</td></tr>
         </table>
         <p style="margin-top:1.5rem;">We'll reach out within <strong>24 hours</strong> to confirm. Need us sooner?</p>
         <p>Call <a href="tel:6787602296">(678) 760-2296</a> or email <a href="mailto:cityboypetzllc@gmail.com">cityboypetzllc@gmail.com</a></p>
@@ -75,7 +126,7 @@ export default async function handler(req, res) {
 
     await sendEmail(
       'cityboypetzllc@gmail.com',
-      `New Booking: ${service} — ${dateFormatted} at ${time}`,
+      `New Booking: ${s.service} — ${dateFormatted} at ${s.time}`,
       ownerHtml,
       email
     );
