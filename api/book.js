@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { posthog } from '../lib/posthog.js';
+
 const RATE_LIMIT = new Map();
 const MAX_PER_HOUR = 5;
 
@@ -137,9 +140,34 @@ export default async function handler(req, res) {
       customerHtml
     );
 
+    // No accounts on this site: personless event with a per-request id and no PII properties
+    posthog?.capture({
+      distinctId: randomUUID(),
+      event: 'booking_request_submitted',
+      properties: {
+        service: s.service,
+        price: s.price,
+        requested_date: s.date,
+        requested_time: s.time,
+        has_location: Boolean(s.location),
+        has_notes: Boolean(s.notes),
+        $process_person_profile: false,
+      },
+    });
+    posthog?.logger.info('booking request emails sent', {
+      service: s.service,
+      has_location: Boolean(s.location),
+      has_notes: Boolean(s.notes),
+    });
+    await posthog?.flush().catch(() => {});
+
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error('Resend error:', err);
+    posthog?.captureException(err, { distinctId: randomUUID() });
+    // Error text can echo recipient details, so log only the error type
+    posthog?.logger.error('booking request email failed', { error_type: err?.name || 'Error' });
+    await posthog?.flush().catch(() => {});
     return res.status(500).json({ error: 'Failed to send email' });
   }
 }

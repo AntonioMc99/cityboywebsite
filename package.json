@@ -1,5 +1,8 @@
 {
   "name": "cityboywebsite",
   "version": "1.0.0",
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "posthog-node": "~6.0"
+  }
 }
