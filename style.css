@@ -3,17 +3,17 @@
    ===================================== */
 
 :root {
-  --cream:        #f5f0e6;
-  --cream-alt:    #ede8dc;
-  --green-dark:   #1e3a1e;
+  --cream:        #eef4ee;
+  --cream-alt:    #d6e8d6;
+  --green-dark:   #1a3320;
   --green-mid:    #2d6a4f;
   --red:          #8b2020;
   --gold:         #c8933a;
-  --text:         #2c2c2c;
-  --text-muted:   #5a5a5a;
-  --border:       #d9d1c0;
-  --card:         #ffffff;
-  --topbar:       #111111;
+  --text:         #1a2e1a;
+  --text-muted:   #4a5e4a;
+  --border:       #b8d4b8;
+  --card:         #f4faf4;
+  --topbar:       #0f2010;
 }
 
 /* =====================================
